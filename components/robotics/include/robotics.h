@@ -48,7 +48,7 @@
  *
  * J3'S SUPPLY IS KODEOS'S TO GIVE. J3's 3.3 V, the module's supply, is switched
  * by a pin of the Dot's C5 over the radio link, and its state when an app
- * starts is not promised (kode-sdk v0.1.5, the one this SDK is built and
+ * starts is not promised (kode-sdk v0.1.6, the one this SDK is built and
  * tested with, says so): robotics_begin() asks for it on (kode_sys_exp_power())
  * and robotics_end() asks for it off; robotics_status().power says how that
  * went. The module is

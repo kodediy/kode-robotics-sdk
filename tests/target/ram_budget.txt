@@ -2,7 +2,7 @@
 #
 #   ../../tools/check_ram.sh build/robotics_target.elf ram_budget.txt
 #
-# This project links kode-sdk at the release the tree pins (v0.1.5) with every
+# This project links kode-sdk at the release the tree pins (v0.1.6) with every
 # Robotics component on top - both layers, every call of robotics.h and
 # robotics_sys.h kept by main.c - and CONFIG_KODEOS_RADIO=y as every app of the
 # module needs it, so what it takes of the ESP32-P4's 640 KB of internal RAM
@@ -14,7 +14,7 @@
 # at run time, from the heap, when the owner starts.
 #
 # static_max is the ceiling of that static image - code in IRAM, .data and
-# .bss. On kode-sdk v0.1.5 it takes 217232 bytes - some of them
+# .bss. On kode-sdk v0.1.6 it takes 217232 bytes - some of them
 # esp_driver_mcpwm's, its compare and period calls kept in IRAM for the
 # stepper's alarm - and the ceiling is about 5 KB above. A change that needs
 # more either moves something to PSRAM or raises this number in the same
