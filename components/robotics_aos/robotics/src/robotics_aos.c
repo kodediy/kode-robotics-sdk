@@ -85,7 +85,8 @@
 #define DT_MAX_MS    1000U     /* a tick that came this late counts as this */
 #define PULSE_MIN    ROBOTICS_BSP_SERVO_PULSE_MIN_US
 #define PULSE_MAX    ROBOTICS_BSP_SERVO_PULSE_MAX_US
-#define POS_SLOTS    (KODE_SYS_EXP_POS_MAX + 1U)
+#define J3_POSITIONS 14U
+#define POS_SLOTS    (J3_POSITIONS + 1U)
 #define SINK_SLOW_MS 10U       /* a sink that keeps the owner's task this long is said */
 #define AO_SAID_EVERY 100U     /* a call from an Active Object is in the log this often */
 #define CALL_RETRY_MS 10U      /* a call that finds the owner's queue full tries again this often */
@@ -304,6 +305,32 @@ static robotics_aos_status_t  s_prev;         /* the owner's: what events compar
 static uint16_t bit_of(uint8_t pos)
 {
     return (uint16_t)(1U << pos);
+}
+
+/* J3's pins as kode_sys_exp_lend() names them, by position (position k is EXP_k on the Kode's
+ * schematic). Up to kode-sdk v0.1.5 it names them by position, 1 to 14. From v0.1.6 it names them by
+ * the IO printed beside each hole, the P4 GPIO behind it (KODE_SYS_EXP_IO_FIRST says which):
+ * EXP_1-EXP_7 are IO8-IO14, and EXP_8-EXP_14 are IO21, 19, 20, 17, 18, 15 and 16. kode_sys_exp_lend()
+ * answers the GPIOs in the order asked, so s_owner.gpio[] stays indexed by position with both. */
+#if defined(KODE_SYS_EXP_IO_FIRST)
+_Static_assert((KODE_SYS_EXP_IO_FIRST == 8U) && (KODE_SYS_EXP_IO_LAST == 21U),
+               "J3 is IO8-IO21 on the Kode Dot: a header with other pins needs its own table here");
+static const uint8_t J3_PIN[J3_POSITIONS] = {
+    8U, 9U, 10U, 11U, 12U, 13U, 14U, 21U, 19U, 20U, 17U, 18U, 15U, 16U,
+};
+#else
+static const uint8_t J3_PIN[J3_POSITIONS] = {
+    1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, 9U, 10U, 11U, 12U, 13U, 14U,
+};
+#endif
+
+/** @brief The name kode_sys_exp_*() gives J3's position @p pos (1 to 14); 0 for none. */
+static uint8_t j3_pin(uint8_t pos)
+{
+    if ((pos < 1U) || (pos > J3_POSITIONS)) {
+        return 0U;
+    }
+    return J3_PIN[pos - 1U];
 }
 
 /** @brief Where upright position @p p is, the module sitting as it was found. */
@@ -530,12 +557,14 @@ void robotics_aos_on_power(bool on, kode_status_t rc)
 static bool core_take(void)
 {
     uint8_t pos[ROBOTICS_BSP_CORE_COUNT];
+    uint8_t pin[ROBOTICS_BSP_CORE_COUNT];
     uint8_t g[ROBOTICS_BSP_CORE_COUNT];
 
     for (uint8_t i = 0U; i < ROBOTICS_BSP_CORE_COUNT; i++) {
         pos[i] = (uint8_t)(ROBOTICS_BSP_CORE_FIRST + i);
+        pin[i] = j3_pin(pos[i]);
     }
-    if (kode_sys_exp_lend(pos, ROBOTICS_BSP_CORE_COUNT, ROBOTICS_BSP_LOAN_TAG, g) != KODE_OK) {
+    if (kode_sys_exp_lend(pin, ROBOTICS_BSP_CORE_COUNT, ROBOTICS_BSP_LOAN_TAG, g) != KODE_OK) {
         return false;
     }
     for (uint8_t i = 0U; i < ROBOTICS_BSP_CORE_COUNT; i++) {
@@ -550,8 +579,9 @@ static bool core_take(void)
 static bool look_lend(const uint8_t pair[2])
 {
     uint8_t g[2];
+    uint8_t const pin[2] = { j3_pin(pair[0]), j3_pin(pair[1]) };
 
-    if (kode_sys_exp_lend(pair, 2U, ROBOTICS_BSP_LOAN_LOOK, g) != KODE_OK) {
+    if (kode_sys_exp_lend(pin, 2U, ROBOTICS_BSP_LOAN_LOOK, g) != KODE_OK) {
         return false;
     }
     s_owner.gpio[pair[0]] = g[0];
@@ -564,7 +594,7 @@ static uint16_t read_lines(uint16_t known)
 {
     uint16_t level = 0U;
 
-    for (uint8_t p = 1U; p <= KODE_SYS_EXP_POS_MAX; p++) {
+    for (uint8_t p = 1U; p <= J3_POSITIONS; p++) {
         if (((known & bit_of(p)) != 0U) && robotics_drv_pins_level(s_owner.gpio[p])) {
             level |= bit_of(p);
         }
@@ -576,8 +606,8 @@ static uint16_t read_lines(uint16_t known)
 static bool module_open(robotics_plan_orientation_t o)
 {
     s_owner.orientation = o;
-    uint8_t const pair[2] = { at(ROBOTICS_BSP_POSITION_I2C_SCL),
-                              at(ROBOTICS_BSP_POSITION_I2C_SDA) };
+    uint8_t const pair[2] = { j3_pin(at(ROBOTICS_BSP_POSITION_I2C_SCL)),
+                              j3_pin(at(ROBOTICS_BSP_POSITION_I2C_SDA)) };
     uint8_t g[2];
 
     if (kode_sys_exp_lend(pair, 2U, ROBOTICS_BSP_LOAN_PAIR, g) != KODE_OK) {
@@ -723,7 +753,7 @@ static void look(uint32_t dt)
     if (look_lend(PAIR_ROT)) {
         known |= (uint16_t)(bit_of(PAIR_ROT[0]) | bit_of(PAIR_ROT[1]));
     }
-    for (uint8_t p = 1U; p <= KODE_SYS_EXP_POS_MAX; p++) {
+    for (uint8_t p = 1U; p <= J3_POSITIONS; p++) {
         if ((known & bit_of(p)) != 0U) {
             robotics_drv_pins_pull_down(s_owner.gpio[p]);
         }
@@ -743,7 +773,7 @@ static void look(uint32_t dt)
             /* agrees so far */
         }
     }
-    for (uint8_t p = 1U; p <= KODE_SYS_EXP_POS_MAX; p++) {
+    for (uint8_t p = 1U; p <= J3_POSITIONS; p++) {
         if ((known & bit_of(p)) != 0U) {
             robotics_drv_pins_high_impedance(s_owner.gpio[p]);
         }
@@ -1248,7 +1278,7 @@ static void restore_settings(void)
 /** @brief Take servo @p i's position, J402's, turned as the module sits. */
 static kode_status_t servo_attach(uint8_t i)
 {
-    uint8_t pos  = at(ROBOTICS_BSP_POSITION_SERVO);
+    uint8_t pos  = j3_pin(at(ROBOTICS_BSP_POSITION_SERVO));
     uint8_t gpio = 0U;
     kode_status_t rc = kode_sys_exp_lend(&pos, 1U, SERVO_TAG[i], &gpio);
     if (rc != KODE_OK) {
@@ -2378,8 +2408,9 @@ uint8_t robotics_aos_header_position(uint8_t pos)
 {
     robotics_aos_status_t st;
     robotics_aos_status(&st);
+    /* The plan answers a position, turned as the module sits; kode_sys_exp_*() calls it what J3_PIN says. */
     return st.present
-               ? robotics_plan_header_position((robotics_plan_orientation_t)st.orientation, pos)
+               ? j3_pin(robotics_plan_header_position((robotics_plan_orientation_t)st.orientation, pos))
                : 0U;
 }
 
