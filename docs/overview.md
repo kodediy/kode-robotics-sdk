@@ -148,7 +148,7 @@ Run the ones that drive something with the Dot on a USB-C charger (5 V, 3 A); `m
 | `CONFIG_ROBOTICS_AO_PRIORITY` | 0 (`KODE_PRIO_USER_HIGH`, 16) | The QP/C priority of `AO_Robotics`. Two Active Objects at one level stop the board when the second starts: an app whose own AO needs the high level moves this one. `robotics_ao.c` says why it sits there. With `CONFIG_KODE_SCHEDULER`, set it: 0 then leaves the owner no level. Level 3 is kode-sdk's standard layer's and is refused too. |
 | `CONFIG_ROBOTICS_SIG_OFFSET` | 1100 | Where `robotics_sys.h`'s 16 signals start above `MAX_SIG` (1000..60000). An app's own signals are `MAX_SIG` to `MAX_SIG + 999`; the module SDKs take 1000, 1100, 1200 and 1300 so an app that uses two has no signal twice. |
 | `CONFIG_KODEOS_RADIO` | `y` in every example | J3's supply is switched by the C5 over the radio link. Without the radio in the image the SDK still builds, but J3 is always powered (`power` says `ROBOTICS_POWER_ALWAYS`) and `robotics_end()` cannot switch it off. |
-| `CONFIG_KODE_LOWPOWER` | off | kode-sdk's low power. With it, the owner turns everything off when the board goes to sleep and starts nothing until it is awake. No example sets it; `tests/target` builds it as a variant (below). kode-sdk v0.1.5 compiles it only with Bluetooth and its console on, as `tests/target/sdkconfig.lowpower` sets them. |
+| `CONFIG_KODE_LOWPOWER` | off | kode-sdk's low power. With it, the owner turns everything off when the board goes to sleep and starts nothing until it is awake. No example sets it; `tests/target` builds it as a variant (below). kode-sdk v0.1.6 compiles it only with Bluetooth and its console on, as `tests/target/sdkconfig.lowpower` sets them. |
 
 ## The console
 
@@ -187,7 +187,7 @@ The tree is kode-sdk's: one component per layer, each part in a folder of its ow
 
 ## Building and checking
 
-The SDK builds with ESP-IDF v6.1 against kode-sdk v0.1.5. The components never pin kode-sdk: the app does. The first configure of a project fetches kode-sdk over https, so it needs the network.
+The SDK builds with ESP-IDF v6.1 against kode-sdk v0.1.6. The components never pin kode-sdk: the app does. The first configure of a project fetches kode-sdk over https, so it needs the network.
 
 ```sh
 . <path-to-esp-idf>/export.sh

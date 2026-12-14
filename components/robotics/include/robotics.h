@@ -48,7 +48,7 @@
  *
  * J3'S SUPPLY IS KODEOS'S TO GIVE. J3's 3.3 V, the module's supply, is switched
  * by a pin of the Dot's C5 over the radio link, and its state when an app
- * starts is not promised (kode-sdk v0.1.5, the one this SDK is built and
+ * starts is not promised (kode-sdk v0.1.6, the one this SDK is built and
  * tested with, says so): robotics_begin() asks for it on (kode_sys_exp_power())
  * and robotics_end() asks for it off; robotics_status().power says how that
  * went. The module is
@@ -242,13 +242,18 @@ bool robotics_wait_present(uint32_t timeout_ms);
 bool robotics_status(robotics_status_t *out);
 
 /**
- * @brief Returns at once. The J3 position of one of the module's lines, the way
- * the module sits now: what kode_pin_*() takes (kode_sys_exp_*() from an
+ * @brief Returns at once. The J3 pin of one of the module's lines, the way
+ * the module sits now, as kode_pin_*() takes it (kode_sys_exp_*() from an
  * Active Object).
+ *
+ * kode-sdk up to v0.1.5 names J3's pins by position, and this answers the
+ * position. From v0.1.6 it names them by the IO printed beside each hole, and
+ * this answers that IO: positions 1-7 are IO8-IO14, and 8-14 are IO21, 19, 20,
+ * 17, 18, 15 and 16.
  * @param position The line by its upright name: ROBOTICS_BSP_POSITION_J403_2,
  *                  ROBOTICS_BSP_POSITION_J404_2..5, or any other
  *                  ROBOTICS_BSP_POSITION_*.
- * @return The position, 1..14; 0 while the module is not there, for a
+ * @return The pin; 0 while the module is not there, for a
  *         @p position outside 1..14, or from an Active Object (robotics_error()
  *         says).
  *

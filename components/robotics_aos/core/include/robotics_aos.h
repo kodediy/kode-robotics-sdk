@@ -298,8 +298,8 @@ bool robotics_aos_present(void);
 kode_status_t robotics_aos_stop(void);
 
 /**
- * @brief The J3 position of the module's line at upright position @p pos,
- *        the way the module sits now; 0 while it is not there.
+ * @brief The J3 pin of the module's line at upright position @p pos, the way
+ *        the module sits now, as kode_sys_exp_*() names it; 0 while it is not there.
  */
 uint8_t robotics_aos_header_position(uint8_t pos);
 

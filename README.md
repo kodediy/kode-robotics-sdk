@@ -82,11 +82,11 @@ dependencies:
   kodediy/kode:
     git: https://github.com/kodediy/kode-sdk.git
     path: components/kode
-    version: v0.1.5
+    version: v0.1.6
   kodediy/robotics:                  # or kodediy/robotics_sys, for an app with Active Objects
     git: https://github.com/kodediy/kode-robotics-sdk.git
     path: components/robotics        # or components/robotics_sys
-    version: v0.1.0
+    version: v0.1.1
 ```
 
 Add `robotics` (or `robotics_sys`) to your component's `REQUIRES`. Copy `CMakeLists.txt` and `sdkconfig.defaults` from an example: they fetch the Dot's settings from kode-sdk, and they set `CONFIG_KODEOS_RADIO=y`, which lets the SDK switch the module's supply.

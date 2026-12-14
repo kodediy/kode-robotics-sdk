@@ -1,4 +1,4 @@
-version: "0.1.0"
+version: "0.1.1"
 description: "The Robotics module's drivers: the AT8833 bridge, servo pulses, the step generator, the I2C scan."
 url: "https://docs.kode.diy/modules/robotics"
 documentation: "https://docs.kode.diy/modules/robotics"
@@ -21,7 +21,7 @@ tags:
 ## Siblings: by path in this repo, at the same commit when fetched by git, and
 ## at the same version from the registry. The version moves with every release.
 ## kode-sdk is never pinned here: the app pins it (this SDK is built and tested
-## with v0.1.5), and kodediy/kode brings the layers below it at that release.
+## with v0.1.6), and kodediy/kode brings the layers below it at that release.
 dependencies:
   idf: ">=6.1"
-  kodediy/robotics_bsp: {version: "==0.1.0", override_path: "../robotics_bsp"}
+  kodediy/robotics_bsp: {version: "==0.1.1", override_path: "../robotics_bsp"}
