@@ -1,4 +1,4 @@
-version: "0.1.0"
+version: "0.1.1"
 description: "The Robotics module (KDROB001) described: J3 positions, the bridge's facts, the PWM plan."
 url: "https://docs.kode.diy/modules/robotics"
 documentation: "https://docs.kode.diy/modules/robotics"
