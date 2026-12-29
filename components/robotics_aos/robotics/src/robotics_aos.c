@@ -216,6 +216,17 @@ typedef struct {
     robotics_aos_power_t power;
     bool                 power_want;  /* the last switch asked for: true on */
     bool                 power_retry; /* the command found AO_Radio's queue full: asked again next tick */
+
+    /* The header's 5 V, which the motors and the servo take ("The header's 5 V"). */
+    bool v5_known; /* the board has said once how it stands */
+    bool v5_usb;   /* USB is in: the 5 V are its own */
+    bool v5_boost; /* the battery is being raised to 5 V */
+    bool v5_look;  /* a reading found neither: to be asked for at the next tick */
+    bool v5_asked; /* asked on, and not answered yet */
+    bool v5_ours;  /* asked on here: to be switched off here */
+    bool v5_off;   /* asked off, and not seen off yet */
+    bool v5_send;  /* ... and the command has still to be sent */
+
     bool    done_owed; /* the stepper was ended while moving: DONE is not said by publish() otherwise */
 
     /* Or four sinks. */
@@ -517,6 +528,173 @@ static void power_ask(bool on)
     KLOG_I(TAG, "J3's supply cannot be switched in this image (no radio): it is always on");
 }
 
+/* ---- The header's 5 V -------------------------------------------------------- */
+
+/* With USB in, the 5 V are the cable's. On battery the Dot's PMIC makes them
+ * (the boost), and only when it is asked. The owner asks while a Robotics is
+ * on J3, and asks off again when the module leaves, at robotics_end() and
+ * before the board sleeps. A boost somebody else switched on is left on.
+ *
+ * AO_Power refuses it with USB in and says every KODE_POWER_POLL_MS (2 s) how
+ * the board is fed (POWER_EVT_SIG), so the owner asks once per reading that
+ * finds neither: at the start on battery, and after the cable leaves. */
+
+/** @brief The header has 5 V, as far as the board has said. */
+static bool v5_on(void)
+{
+    return !s_owner.v5_known || s_owner.v5_usb || s_owner.v5_boost;
+}
+
+/**
+ * @brief The 5 V are back after a gap: what was driven starts from still.
+ *
+ * Without supply the motors stopped while their ramps stayed where they were:
+ * given that back at once, each would draw its stall current together with the
+ * others. The targets stay the app's. The steps a stepper gave meanwhile are
+ * lost: robotics.h says so.
+ */
+static void v5_back(void)
+{
+    if (!s_owner.present) {
+        return;
+    }
+    for (uint8_t m = 0U; m < ROBOTICS_AOS_MOTORS; m++) {
+        (void)memset(&s_owner.motor[m].ramp, 0, sizeof(s_owner.motor[m].ramp));
+    }
+    if (s_owner.stepper && (s_owner.phase != STEP_IDLE)
+        && (s_owner.v > s_owner.plan.floor)) {
+        s_owner.v = s_owner.plan.floor;
+    }
+}
+
+/**
+ * @brief The battery cannot give the 5 V, or no longer: everything off and a
+ *        fault latched. Not asked again by itself: an overload would switch it
+ *        on and off for ever, and a low cell recovers as soon as it rests.
+ */
+static void v5_fault(const char *why)
+{
+    s_owner.v5_look = false;
+    if (!s_owner.present || s_owner.ended || s_owner.faulted) {
+        return;
+    }
+    lose_servo();
+    all_off();
+    s_owner.faulted    = true;
+    s_owner.fault_kind = ROBOTICS_PLAN_FAULT_SUPPLY;
+    s_owner.faults++;
+    KLOG_E(TAG, "no 5 V from the battery: %s; everything off until the app clears it or USB is "
+                "plugged in", why);
+}
+
+/** @brief The words for a POWER_BOOST_WHY_* that latches. */
+static const char *v5_words(robotics_ao_5v_why_t why)
+{
+    switch (why) {
+    case ROBOTICS_AO_5V_CELL: return "it is too low";
+    case ROBOTICS_AO_5V_OVER: return "too much current was asked of it";
+    case ROBOTICS_AO_5V_TEMP: return "it is too hot or too cold";
+    default:                  return "the charger did not start it";
+    }
+}
+
+/** @brief At each tick: the commands still to be sent. */
+static void v5_tick(void)
+{
+    if (s_owner.v5_send) {
+        s_owner.v5_send = (kode_sys_power_boost(false) == KODE_NO_RESOURCES);
+    }
+    if (!s_owner.v5_look || !s_owner.present || s_owner.ended || s_owner.faulted
+        || s_owner.resting || (s_owner.home_ms > 0U) || s_owner.v5_off) {
+        return;
+    }
+    kode_status_t const rc = kode_sys_power_boost(true);
+    if (rc == KODE_NO_RESOURCES) {
+        return;   /* AO_Power's queue had no room: at the next tick */
+    }
+    s_owner.v5_look = false;
+    if (rc == KODE_OK) {
+        s_owner.v5_asked = true;
+        s_owner.v5_ours  = true;
+    }
+}
+
+/** @brief Switch off what was switched on here; what somebody else did stays. */
+static void v5_give_back(void)
+{
+    s_owner.v5_look  = false;
+    s_owner.v5_asked = false;
+    if (!s_owner.v5_ours) {
+        return;
+    }
+    s_owner.v5_ours = false;
+    s_owner.v5_off  = true;
+    s_owner.v5_send = (kode_sys_power_boost(false) == KODE_NO_RESOURCES);
+}
+
+void robotics_aos_on_battery(bool usb, bool boost)
+{
+    bool const was = v5_on();
+
+    s_owner.v5_known = true;
+    s_owner.v5_usb   = usb;
+    s_owner.v5_boost = boost;
+    if (s_owner.v5_off) {
+        s_owner.v5_off  = boost;   /* still on: the command was not taken */
+        s_owner.v5_send = boost;
+    }
+    if (usb && s_owner.faulted && (s_owner.fault_kind == ROBOTICS_PLAN_FAULT_SUPPLY)) {
+        s_owner.faulted    = false;
+        s_owner.fault_kind = ROBOTICS_PLAN_FAULT_NONE;
+        KLOG_I(TAG, "USB is in: 5 V again, things may move");
+        publish();
+    }
+    s_owner.v5_look = !v5_on();
+    if (!was && v5_on()) {
+        v5_back();
+    }
+}
+
+void robotics_aos_on_boost(kode_status_t rc, robotics_ao_5v_why_t why, bool boosting)
+{
+    if (rc == KODE_OK) {
+        bool const was = v5_on();
+        s_owner.v5_boost = boosting;
+        if (!boosting) {
+            s_owner.v5_off = false;   /* an answer to an off, whoever asked it */
+            return;
+        }
+        s_owner.v5_look  = false;
+        s_owner.v5_asked = false;
+        if (!was) {
+            v5_back();
+        }
+        return;
+    }
+    if (!s_owner.v5_asked || (rc == KODE_NO_RESOURCES)) {
+        return;   /* somebody else's, or AO_Power was busy: the next reading decides */
+    }
+    s_owner.v5_asked = false;
+    if (why == ROBOTICS_AO_5V_LATER) {
+        return;   /* USB came in, nothing read yet, the board switches off: the same */
+    }
+    s_owner.v5_ours = false;   /* AO_Power took it back */
+    v5_fault(v5_words(why));
+    publish();
+}
+
+void robotics_aos_on_boost_cut(robotics_ao_5v_why_t why)
+{
+    s_owner.v5_boost = false;
+    s_owner.v5_ours  = false;
+    s_owner.v5_asked = false;
+    if (why == ROBOTICS_AO_5V_LATER) {
+        return;   /* the board switches off */
+    }
+    v5_fault(v5_words(why));
+    publish();
+}
+
 /** @brief Hand positions 5-10 back. */
 static void core_give_back(void)
 {
@@ -680,6 +858,7 @@ static void module_leave(void)
     }
     lose_servo();
     all_off();
+    v5_give_back();
     if (s_owner.stepper) {
         robotics_drv_stepper_close();
         s_owner.stepper = false;
@@ -1916,6 +2095,7 @@ static void tick(uint32_t dt)
         power_ask(s_owner.power_want);   /* AO_Radio's queue had no room last time */
     }
     s_owner.home_ms -= (dt < s_owner.home_ms) ? dt : s_owner.home_ms;
+    v5_tick();
     if (s_owner.ended) {
         return;   /* ended: nothing is looked for until it begins again */
     }
@@ -2115,6 +2295,7 @@ void robotics_aos_on_rest(void)
 {
     s_owner.resting = true;
     everything_off("the board is going to sleep");
+    v5_give_back();   /* asked for again once the board is awake */
 }
 
 void robotics_aos_on_awake(void)
@@ -2622,7 +2803,8 @@ _Static_assert((int)ROBOTICS_MODULE_NONE == (int)ROBOTICS_PLAN_SEEN_NONE &&
                    (int)ROBOTICS_MODULE_UNKNOWN == (int)ROBOTICS_PLAN_SEEN_UNKNOWN,
                "the modules, said the same way");
 _Static_assert((int)ROBOTICS_FAULT_SHORT == (int)ROBOTICS_PLAN_FAULT_SHORT &&
-                   (int)ROBOTICS_FAULT_OVERHEAT == (int)ROBOTICS_PLAN_FAULT_OVERHEAT,
+                   (int)ROBOTICS_FAULT_OVERHEAT == (int)ROBOTICS_PLAN_FAULT_OVERHEAT &&
+                   (int)ROBOTICS_FAULT_SUPPLY == (int)ROBOTICS_PLAN_FAULT_SUPPLY,
                "the faults, said the same way");
 
 void robotics_aos_status_public(robotics_status_t *out)

@@ -117,7 +117,11 @@ static const char *text_of(uint8_t event, int32_t value)
         default:                      return "unknown";
         }
     case ROBOTICS_AOS_EVENT_FAULT:
-        return (value == (int32_t)ROBOTICS_FAULT_SHORT) ? "short" : "overheat";
+        switch (value) {
+        case ROBOTICS_FAULT_SHORT:    return "short";
+        case ROBOTICS_FAULT_SUPPLY:   return "no 5 V";
+        default:                      return "overheat";
+        }
     default:
         return "";
     }

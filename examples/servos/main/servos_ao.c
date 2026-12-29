@@ -7,9 +7,9 @@
  *
  * Wire: a micro servo (an SG90, an MG90S) on the SERVO connector, J402
  * (1 GND, 2 +5V, 3 signal). docs/overview.md (Safety) allows one micro
- * servo on the Dot's 5 V. Run it with the Dot on a USB-C charger (5 V, 3 A): the SDK
- * never turns the battery's boost on, which gives 0.5 A, and a stalled
- * SG90 pulls ~0.6 A.
+ * servo on the Dot's 5 V. The Dot on a USB-C charger (5 V,
+ * 3 A) or on its battery: the SDK switches the battery's 5 V on by itself, up
+ * to 0.5 A with kode-sdk v0.1.6, and a stalled SG90 pulls ~0.6 A.
  *
  * Try it: nothing moves when the module is found. Press the top button and
  * the servo goes to 90 degrees (a jump: a servo that has had no pulses could

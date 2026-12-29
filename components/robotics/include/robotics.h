@@ -117,18 +117,28 @@
  * and sleeps half a second after the last thing stops.
  *
  * POWER. The motors and the servo connector take the header's 5 V; the module
- * has no supply of its own. Run them with the Dot on a USB-C charger (5 V,
- * 3 A), not a computer's port: the Dot's 5 V bus gives 2 A in all. This SDK
- * never turns kode_pin_power_5v() on, and an app should not for the motors: on
- * battery the boost gives 0.5 A, less than one stalled motor. The bridge
- * limits each channel to ~400 mA by itself; the servo connector has no limit
- * and is for one micro servo (SG90 class).
+ * has no supply of its own. With USB-C in, the 5 V are the cable's. On battery
+ * the Dot raises the battery to 5 V, and this SDK switches that on by itself
+ * while a Robotics is on J3: an app calls nothing. It switches it off again when
+ * the module leaves, at robotics_end() and before the board sleeps, unless the
+ * app had it on already (kode_pin_power_5v()).
+ *   Two limits, one after the other. The bridge holds each motor to ~400 mA by
+ * itself; the servo connector has no limit and is for one micro servo (SG90
+ * class). And on battery all of it together has up to 1 A in an app built with
+ * a kode-sdk later than v0.1.6, and up to 0.5 A with v0.1.6: both motors
+ * stalled and a servo pushing ask for more than that.
+ *   When the USB cable leaves, the 5 V stop until the Dot sees it, up to some
+ * 2 s; then each motor goes back to the speed asked, from still and along its
+ * ramp. A stepper loses the steps given meanwhile: find its zero again.
  *
  * FAULTS LATCH. nFAULT - an over-current (a short, 2.2-3 A) or the chip too
  * hot - kept up for ROBOTICS_BSP_FAULT_TRIP_MS while something is driven coasts
  * everything, and every call that would move something answers false until
  * robotics_fault_clear(). A motor that is merely stalled does not trip it: the
- * bridge holds it at its current limit, which is not a fault.
+ * bridge holds it at its current limit, which is not a fault. The battery that
+ * cannot give the 5 V latches the same way, as ROBOTICS_FAULT_SUPPLY: it is too
+ * low (under 3.6 V to start, 3.3 V to go on), or was asked for too much current.
+ * Plugging USB in clears that one too.
  *
  * GOING HOME. Holding the bottom button takes the Dot back to kodeOS
  * (HOME_SIG), and the owner turns everything off first, as robotics_stop()
@@ -281,7 +291,8 @@ bool robotics_stop(void);
  * things may move again.
  *
  * It does not look at nFAULT: a short that is still there trips again after
- * ROBOTICS_BSP_FAULT_TRIP_MS, the first time something is driven.
+ * ROBOTICS_BSP_FAULT_TRIP_MS, the first time something is driven. After a
+ * ROBOTICS_FAULT_SUPPLY the 5 V are asked for again within some 2 s.
  * @return true; false with no module, before robotics_begin(), or from an
  *         Active Object.
  */

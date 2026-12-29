@@ -131,7 +131,8 @@ extern "C" {
 #define ROBOTICS_BSP_MOTOR_TICK_HZ   20000000U
 
 /** 0 to 100 % in this long, by default. A full start draws the stall
- *  current at once, and on the battery's 0.5 A boost that is a dropout. */
+ *  current at once, and both motors' together are most of what the battery
+ *  gives at 5 V (robotics.h, POWER). */
 #define ROBOTICS_BSP_RAMP_MS         500U
 
 /** The longest ramp robotics_motor_set_ramp() takes: a minute from 0 to 100 % is

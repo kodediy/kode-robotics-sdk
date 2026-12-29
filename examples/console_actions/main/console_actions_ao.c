@@ -41,7 +41,7 @@
  *
  *     rob_present     on, off
  *     rob_orientation upright, turned, none
- *     rob_fault       none, short, hot
+ *     rob_fault       none, short, hot, supply
  *     rob_module      what is on J3: none, robotics, camera, mesh, fck, unknown
  *     rob_motors      both duties, A,B
  *     rob_position    the stepper's position
@@ -229,6 +229,17 @@ static kode_status_t get_orientation(char *buf, size_t cap)
     return KODE_OK;
 }
 
+/** @brief A fault's kind in a word. */
+static char const *fault_word(robotics_fault_t kind)
+{
+    switch (kind)
+    {
+        case ROBOTICS_FAULT_SHORT:  return "short";
+        case ROBOTICS_FAULT_SUPPLY: return "supply";
+        default:                    return "hot";
+    }
+}
+
 static kode_status_t get_fault(char *buf, size_t cap)
 {
     robotics_status_t st;
@@ -236,7 +247,7 @@ static kode_status_t get_fault(char *buf, size_t cap)
     char const *word = "none";
     if ( st.fault )
     {
-        word = (ROBOTICS_FAULT_SHORT == st.fault_kind) ? "short" : "hot";
+        word = fault_word(st.fault_kind);
     }
     (void)snprintf(buf, cap, "%s", word);
     return KODE_OK;
@@ -273,7 +284,7 @@ static kode_status_t get_position(char *buf, size_t cap)
 static const kode_variable_t VARIABLES[] = {
     { .name = "rob_present", .get = get_present, .desc = "Robotics on J3: on, off" },
     { .name = "rob_orientation", .get = get_orientation, .desc = "upright, turned, none" },
-    { .name = "rob_fault", .get = get_fault, .desc = "Latched fault: none, short, hot" },
+    { .name = "rob_fault", .get = get_fault, .desc = "Latched fault: none, short, hot, supply" },
     { .name = "rob_module",
       .get = get_module,
       .desc = "On J3: none robotics camera mesh fck unknown" },
@@ -363,7 +374,7 @@ static QState ConsoleActions_logging(ConsoleActions * const me, QEvt const * con
         }
         case ROBOTICS_FAULT_TRIPPED_SIG: {
             KLOG_W(TAG, "fault: %s; rob_fault_clear clears it",
-                   (ROBOTICS_FAULT_SHORT == news->value) ? "short" : "hot");
+                   fault_word((robotics_fault_t)news->value));
             break;
         }
         case ROBOTICS_STEPPER_DONE_SIG: {

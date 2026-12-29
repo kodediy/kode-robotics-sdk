@@ -6,8 +6,8 @@
  *
  * Wire: a small DC motor (an N20, a TT gear motor) on MOTOR A and another on
  * MOTOR B, the Robotics module on J3 either way round, and the Dot on a USB-C
- * charger (5 V, 3 A): the SDK never turns the battery's boost on, which gives
- * 0.5 A, less than one stalled motor.
+ * charger (5 V, 3 A) or on its battery: the SDK switches the battery's 5 V on
+ * by itself, up to 0.5 A with kode-sdk v0.1.6, about one stalled motor.
  *
  * Try it: nothing moves when the module is found. Press the top button and
  * motor A's winding beeps; then, over and over: A forward along the ramp,

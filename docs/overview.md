@@ -28,7 +28,7 @@ From a task:
 
 void app_main(void)
 {
-    robotics_begin();                          // kode_init() is done inside; the Dot on a USB-C charger
+    robotics_begin();                          // kode_init() is done inside; on USB-C or on the battery
     robotics_watchdog_set(5000);               // off by itself if the app goes quiet for 5 s
     while (!robotics_wait_present(5000)) {
         kode_print("no Robotics on J3 yet");   // J3's supply may take a while
@@ -71,7 +71,7 @@ The module drives motors from the Dot's 5 V. Read this before you wire one.
 - **What is left on stays on.** The four outputs keep their duty, a servo holds its angle and a stepper begun with `ROBOTICS_HOLD_FOREVER` keeps its coils on, until `robotics_stop()`, the watchdog or the bottom button.
 - **The current is limited, and the SDK cannot read it.** The bridge chops each channel at about 400 mA by itself. A stalled motor is not a fault: the SDK cannot tell it. A short or a chip too hot stops everything and latches until `robotics_fault_clear()`.
 - **The servo connector has no current limit.** It is for one micro servo (SG90 class). A standard servo needs a supply of its own.
-- **Power comes from the Dot.** The module has no supply of its own: the motors and the servo take the Dot's 5 V, 2 A in all. Run them with the Dot on a USB-C charger (5 V, 3 A), not on a computer's port; on battery the Dot gives 0.5 A, less than one stalled motor.
+- **Power comes from the Dot.** The module has no supply of its own: the motors and the servo take the Dot's 5 V. With USB-C in they come from the cable; on battery the Dot raises the battery to 5 V, and the SDK switches that on by itself. See [Things that surprise](#things-that-surprise) for how much it gives.
 - **A load on the outputs goes to the module's own +5V**, never to a higher supply. The free lines are 3.3 V: the Dot's pins are not 5 V tolerant.
 - **Change modules with the Dot off**, or wait for `module_lost` before plugging in another.
 
@@ -112,7 +112,9 @@ The bridge wakes by itself when something is asked to move, and sleeps half a se
 
 ## Things that surprise
 
-- **Power.** The module has no supply of its own: the motors and the servo take the Dot's 5 V, 2 A in all. Run them with the Dot on a USB-C charger (5 V, 3 A), not a computer's port. The SDK never turns `kode_pin_power_5v()` on, and an app should not for the motors: on battery it gives 0.5 A, less than one stalled motor. The servo connector is for one micro servo (SG90 class).
+- **Power.** The module has no supply of its own: the motors and the servo take the Dot's 5 V. With USB-C in, they come from the cable: use a charger (5 V, 3 A), a computer's port may not give enough. On battery the Dot raises the battery to 5 V, and the SDK switches that on by itself while a Robotics is on J3 and off again when the module leaves, at `robotics_end()` and before the board sleeps; if the app had `kode_pin_power_5v()` on already, it is left on. Two limits apply. The bridge holds each motor to ~400 mA by itself. And on battery all of it together has up to 1 A in an app built with a kode-sdk later than v0.1.6, and up to 0.5 A with v0.1.6: both motors stalled and a servo pushing ask for more. The servo connector has no limit of its own and is for one micro servo (SG90 class).
+- **The cable leaves, and the motors pause.** The 5 V stop until the Dot sees that USB has gone, up to some 2 s. Then each motor goes back to the speed asked, from still and along its ramp. A stepper loses the steps given meanwhile: find its zero again.
+- **A battery that cannot give the 5 V is a fault.** Too low (under 3.6 V to start, 3.3 V to go on), asked for too much current, or too hot or cold: everything goes off and `ROBOTICS_FAULT_SUPPLY` latches, so an overload is not switched on and off for ever. `robotics_fault_clear()` tries again, and plugging USB in clears it too.
 - **The current is limited, and the SDK cannot read it.** R503/R504 (0.5 ohm) make the AT8833 chop each channel at about 400 mA. Nothing on the module brings the current to the Dot, and a stalled motor is not a fault: the chopper holds it at its limit and nFAULT stays high, so the SDK cannot tell a stall. `robotics_motor_set_limit()` lowers the ceiling.
 - **A geared motor needs more to start than to keep turning.** A small TT gear motor at 5 V can stay still from rest at 30 % and keep turning down to 25 % once it moves: static friction, not the SDK. The number belongs to each motor, so the SDK has none: with `robotics_motor_set_kick(motor, kick_pct, duration_ms)`, a start from still to a speed below `kick_pct` gets `kick_pct` for `duration_ms` first, then the speed asked. An app sets it for its own motor. Off by default.
 - **Microsteps are voltage microsteps.** The AT8833 has no current reference, so `ROBOTICS_STEP_MICRO` sets each coil's voltage, not its current. `micro_pct` near 0.4 A x the coil's ohms / 5 V keeps the sine under the chopper's limit; at 100 % a low-ohm motor gets its tops cut flat at ~400 mA.
@@ -139,7 +141,7 @@ One ESP-IDF project per part, each an app for kodeOS with a header that says wha
 | [`examples/outputs`](../examples/outputs) | Extended | The two bridges as four switched outputs: a request (`robotics_sys_outputs_begin()`) and its answer, then a command a tick | Up to four loads from +5V (J402.2) to J503.1..4 |
 | [`examples/i2c`](../examples/i2c) | Extended | The I2C pair: scan, lend and return as three requests in a chain, the app's own bus on a worker | A 3.3 V I2C device on J403 |
 
-Run the ones that drive something with the Dot on a USB-C charger (5 V, 3 A); `module` and `i2c` drive nothing, and a computer's port is enough for them. Their `sdkconfig.defaults` set `CONFIG_KODEOS_RADIO=y` with Wi-Fi off, and leave Bluetooth off, as kode-sdk has it for an app. Copy those lines: an app of the module needs the radio in the image, because the module's supply is switched over the radio's link.
+Run the ones that drive something with the Dot on a USB-C charger (5 V, 3 A) or on its battery; `module` and `i2c` drive nothing, and a computer's port is enough for them. Their `sdkconfig.defaults` set `CONFIG_KODEOS_RADIO=y` with Wi-Fi off, and leave Bluetooth off, as kode-sdk has it for an app. Copy those lines: an app of the module needs the radio in the image, because the module's supply is switched over the radio's link.
 
 ## Options
 

@@ -28,6 +28,7 @@ kode_status_t kode_sys_exp_lend(const uint8_t *pos, size_t n, const char *tag, u
 kode_status_t kode_sys_exp_return(const char *tag);
 kode_status_t kode_sys_exp_ctrl(kode_sys_exp_bus_t bus, const char *tag, uint8_t *id);
 kode_status_t kode_sys_exp_power(bool on);
+kode_status_t kode_sys_power_boost(bool on);
 uint32_t      kode_sys_time_ms(void);
 
 #endif /* FAKE_KODE_H_ */

@@ -93,6 +93,19 @@ kode_status_t kode_sys_exp_power(bool on)
     return KODE_OK;
 }
 
+kode_status_t kode_sys_power_boost(bool on)
+{
+    if (g_fake.boost_rc != KODE_OK) {
+        return g_fake.boost_rc;
+    }
+    if (on) {
+        g_fake.boost_on_calls++;
+    } else {
+        g_fake.boost_off_calls++;
+    }
+    return KODE_OK;
+}
+
 kode_status_t kode_sys_exp_ctrl(kode_sys_exp_bus_t bus, const char *tag, uint8_t *id)
 {
     if ((bus != KODE_SYS_EXP_I2C) || (tag == NULL) || (id == NULL)) {
