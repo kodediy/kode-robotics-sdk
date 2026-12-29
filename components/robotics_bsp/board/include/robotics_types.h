@@ -40,7 +40,7 @@ extern "C" {
                                                                 its outputs' mode again; value: those bits. Only the mode: the
                                                                 stepper is at position 0, still, coils off; every output is 0.
                                                                 Nothing is driven, run, moved or aimed again. */
-#define ROBOTICS_EVENT_FAULT_TRIPPED    "fault_tripped"    /**< nFAULT tripped. value: a robotics_fault_t. */
+#define ROBOTICS_EVENT_FAULT_TRIPPED    "fault_tripped"    /**< A fault latched. value: a robotics_fault_t. */
 #define ROBOTICS_EVENT_STEPPER_DONE     "stepper_done"     /**< The stepper stopped moving (its move done, a run brought to 0, a stop,
                                                                 the watchdog or a fault). value 0. */
 #define ROBOTICS_EVENT_WATCHDOG_EXPIRED "watchdog_expired" /**< The watchdog ran out. value: its time, ms. */
@@ -93,13 +93,16 @@ typedef enum {
     ROBOTICS_MOTOR_B = 1, /**< MOTOR B: BOUT1/BOUT2. */
 } robotics_motor_t;
 
-/** @brief What tripped, by the way nFAULT fell (datasheet p.10). */
+/** @brief What tripped: the first two by the way nFAULT fell (datasheet p.10). */
 typedef enum {
     ROBOTICS_FAULT_NONE     = 0,
     ROBOTICS_FAULT_SHORT    = 1, /**< An over-current, retried every 1.9 ms: a
                                       short on a motor's wires or between them. */
     ROBOTICS_FAULT_OVERHEAT = 2, /**< The chip too hot (150-180 C): it cools by
                                       itself, some 45 C lower. */
+    ROBOTICS_FAULT_SUPPLY   = 3, /**< The battery cannot give the 5 V: too low,
+                                      asked for too much current, or too hot or
+                                      cold. Plugging USB in clears it too. */
 } robotics_fault_t;
 
 /** @brief The four outputs, as J503 numbers them (J501 and J502 carry the same). */
@@ -176,7 +179,7 @@ typedef enum {
 typedef struct {
     bool              present;           /**< On J3 and held. */
     bool              rotated;           /**< Plugged in turned round (still works). */
-    bool              fault;             /**< nFAULT tripped; latched until
+    bool              fault;             /**< A fault; latched until
                                               robotics_fault_clear(). */
     robotics_fault_t  fault_kind;        /**< What the last trip was. */
     uint32_t          faults;            /**< Trips since boot. */

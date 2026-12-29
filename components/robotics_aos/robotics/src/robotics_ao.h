@@ -47,7 +47,8 @@ typedef kode_status_t (*robotics_ao_job_t)(void *arg, uint32_t *value);
  * @brief Construct the Active Object, bring its worker up, start it. Call
  *        after kode_init(), once: robotics_aos_start() is the only caller.
  *
- * The initial transition subscribes to EXP_POWER_SIG, HOME_SIG and, with
+ * The initial transition subscribes to EXP_POWER_SIG, POWER_EVT_SIG,
+ * POWER_CTRL_SIG, POWER_BOOST_CUT_SIG, HOME_SIG and, with
  * CONFIG_KODE_LOWPOWER, to the low-power rounds and states, and arms the tick,
  * in the caller's context, as QACTIVE_START() runs it. Another Active Object
  * already at the owner's level stops the board there, naming it, as kodeOS's
@@ -73,7 +74,7 @@ kode_status_t robotics_ao_can_start(void);
  * Never asserts: an event is taken only while the pools keep some blocks
  * for the rest of the system, and posted only while the queue keeps room
  * for what arrives without asking - the tick, HOME_SIG, the rounds, EXP_POWER_SIG,
- * the worker.
+ * AO_Power's three, the worker.
  * @return KODE_NO_RESOURCES when there was no block or no room.
  */
 kode_status_t robotics_ao_post(const robotics_aos_request_t *req);
@@ -126,6 +127,34 @@ void robotics_aos_on_awake(void);
 
 /** @brief J3's supply switch is over (EXP_POWER_SIG): @p on is the switch, @p rc how it went. */
 void robotics_aos_on_power(bool on, kode_status_t rc);
+
+/** @brief Why the battery does not give the 5 V: kode-sdk's POWER_BOOST_WHY_*, as the owner acts. */
+typedef enum {
+    ROBOTICS_AO_5V_LATER = 0, /**< Nothing wrong: asked again when a reading says so. */
+    ROBOTICS_AO_5V_CELL,      /**< The cell is too low. */
+    ROBOTICS_AO_5V_OVER,      /**< An overload. */
+    ROBOTICS_AO_5V_TEMP,      /**< The pack is too hot or too cold, or is not there. */
+    ROBOTICS_AO_5V_FAILED,    /**< It did not start, and the chip gives no cause. */
+} robotics_ao_5v_why_t;
+
+/**
+ * @brief A reading of the battery (POWER_EVT_SIG, every KODE_POWER_POLL_MS).
+ * @param usb   USB is in.
+ * @param boost The battery is being raised to 5 V.
+ */
+void robotics_aos_on_battery(bool usb, bool boost);
+
+/**
+ * @brief AO_Power answered a kode_sys_power_boost(), the owner's or another's
+ *        (POWER_CTRL_SIG).
+ * @param rc       How it went.
+ * @param why      Why it is not on; meaningful when @p rc is not KODE_OK.
+ * @param boosting It runs now; meaningful when @p rc is KODE_OK.
+ */
+void robotics_aos_on_boost(kode_status_t rc, robotics_ao_5v_why_t why, bool boosting);
+
+/** @brief AO_Power stopped a boost that was running (POWER_BOOST_CUT_SIG), and why. */
+void robotics_aos_on_boost_cut(robotics_ao_5v_why_t why);
 
 /**
  * @brief The bottom button was held: the board goes back to kodeOS

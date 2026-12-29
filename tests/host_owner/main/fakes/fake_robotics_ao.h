@@ -24,7 +24,7 @@
 #include "robotics_ao.h"
 
 /** @brief What a request finds free in the real queue: KQP_AO_QUEUE_LEN less its margin. */
-#define FAKE_AO_QUEUE_LEN 12U
+#define FAKE_AO_QUEUE_LEN 10U
 
 typedef struct {
     kode_status_t start_rc; /* what robotics_ao_can_start() and robotics_ao_start() answer */

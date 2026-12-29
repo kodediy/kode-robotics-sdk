@@ -151,6 +151,8 @@ typedef enum {
     ROBOTICS_PLAN_FAULT_SHORT    = 1, /**< It blinked: an over-current, retried
                                            every 1.9 ms - a short on the wires. */
     ROBOTICS_PLAN_FAULT_OVERHEAT = 2, /**< It fell and stayed: over-temperature. */
+    ROBOTICS_PLAN_FAULT_SUPPLY   = 3, /**< Not nFAULT: the battery could not give the
+                                           5 V (robotics_aos.c). */
 } robotics_plan_fault_kind_t;
 
 /**

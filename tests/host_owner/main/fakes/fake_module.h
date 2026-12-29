@@ -30,6 +30,9 @@ typedef struct {
     unsigned    power_off_calls;
     kode_status_t power_rc;      /* what kode_sys_exp_power() answers: the command's, not the switch's */
     bool        power_last;      /* the last switch asked */
+    unsigned    boost_on_calls;  /* kode_sys_power_boost(true) taken */
+    unsigned    boost_off_calls;
+    kode_status_t boost_rc;      /* what kode_sys_power_boost() answers: the command's */
     uint32_t    lends_at_power;  /* kode_sys_exp_lend() calls before the first power on */
     uint32_t    lends;
     uint8_t     scan_port;       /* the port robotics_drv_i2c_scan_pair() was given */

@@ -7,8 +7,8 @@
  *
  * Wire: up to four loads from +5V (J402.2) to J503.1..4 - an LED with its
  * resistor (220-330 ohm), an LED strip, a small solenoid. The two outputs of
- * a bridge share its ~400 mA. Run it with the Dot on a USB-C charger
- * (5 V, 3 A): the SDK never turns the battery's boost on.
+ * a bridge share its ~400 mA. The Dot on a USB-C charger (5 V, 3 A)
+ * or on its battery: the SDK switches the battery's 5 V on by itself.
  *
  * Try it: nothing is on when the module is found. Press the top button and,
  * over and over: each output in turn fades up to full and down to off, then

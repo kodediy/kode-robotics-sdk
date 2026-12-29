@@ -56,7 +56,7 @@ idf.py -C examples/module build
 idf.py -C examples/module -p PORT flash
 ```
 
-The first build prints one CMake error while it fetches the board settings, `kbsp: the partition table has no apps region (data, 0x40), so this app has nowhere to be installed`, and goes on by itself. `flash` writes the app to the board's mailbox; kodeOS installs it and starts it. The log says that the module was found, which way round it sits and what the SDK knows of it. Pull the module out and the log says so. `module` drives nothing, so the computer's USB port is enough for it: run it first. The examples that drive something want the Dot on a USB-C charger (5 V, 3 A) once they are flashed. Hold the bottom button for 3 s to go back to kodeOS. Read [Safety](docs/overview.md#safety) before you wire a motor.
+The first build prints one CMake error while it fetches the board settings, `kbsp: the partition table has no apps region (data, 0x40), so this app has nowhere to be installed`, and goes on by itself. `flash` writes the app to the board's mailbox; kodeOS installs it and starts it. The log says that the module was found, which way round it sits and what the SDK knows of it. Pull the module out and the log says so. `module` drives nothing, so the computer's USB port is enough for it: run it first. The examples that drive something want the Dot on a USB-C charger (5 V, 3 A) or on its battery once they are flashed. Hold the bottom button for 3 s to go back to kodeOS. Read [Safety](docs/overview.md#safety) before you wire a motor.
 
 To start an app of your own, copy the example closest to it.
 

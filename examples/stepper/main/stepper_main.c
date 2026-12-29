@@ -6,9 +6,9 @@
  *
  * Wire: a bipolar stepper (a NEMA 17 at up to ~400 mA a phase, a 28BYJ-48
  * converted to bipolar) with one coil on MOTOR A and the other on MOTOR B.
- * Which coil goes where only changes the direction. Run it with the Dot on a
- * USB-C charger (5 V, 3 A): the SDK never turns the battery's boost on, which
- * gives 0.5 A.
+ * Which coil goes where only changes the direction. The Dot on a USB-C
+ * charger (5 V, 3 A) or on its battery: the SDK switches the battery's 5 V on
+ * by itself, up to 0.5 A with kode-sdk v0.1.6, less than two coils at ~400 mA.
  *
  * Try it: nothing moves when the module is found. Press the top button and,
  * over and over: one turn forward and one back, as moves that stop on their

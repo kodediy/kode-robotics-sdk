@@ -38,11 +38,16 @@
  *
  * ---- What the system tells it ----------------------------------------------
  *
- * Four signals, all published by kode-sdk:
+ * Seven signals, all published by kode-sdk:
  *
  *  - EXP_POWER_SIG: a switch of J3's supply is over. The owner asks for the
  *    rail when it starts (kode_sys_exp_power) and hears here how it went;
  *    it never waits for it (a Wi-Fi sweep delays it up to 90 s).
+ *  - POWER_EVT_SIG, POWER_CTRL_SIG and POWER_BOOST_CUT_SIG: how the board is
+ *    fed (every KODE_POWER_POLL_MS), what became of a boost asked for, and a
+ *    boost AO_Power stopped. The motors and the servo take the header's 5 V,
+ *    and on battery there are none until somebody asks: the owner does, with
+ *    kode_sys_power_boost() (robotics_aos.c, "The header's 5 V").
  *  - LOWPOWER_ROUND_SIG and LOWPOWER_STATE_SIG, only in an image built with
  *    CONFIG_KODE_LOWPOWER: the board is going to ASLEEP or OFF, and the owner
  *    leaves everything off, as robotics_aos_stop() leaves it; AWAKE says it
@@ -72,7 +77,7 @@
  *    rest of the system. A dry pool is a refused request, never QP/C's
  *    assertion.
  *  - Its queue, AO_QUEUE_LENGTH deep, posted to only while AO_QUEUE_MARGIN
- *    slots stay free. The tick, EXP_POWER_SIG, the rounds and HOME_SIG arrive without
+ *    slots stay free. The tick, EXP_POWER_SIG, AO_Power's three, the rounds and HOME_SIG arrive without
  *    asking and with no margin: one of them finding the queue full would be
  *    the assertion, which is why the tick is one shot (below). The worker's answer waits for room on the worker's task.
  *  - A worker (kode_worker.h): a task at KODE_PRIO_USER_LOW with its stack
@@ -132,7 +137,8 @@ _Static_assert(ROBOTICS_AO_HOME_MS >= KODE_SYS_HOME_DEFER_MAX_MS,
 #define STANDARD_LAYER_PRIO 3U
 
 #define AO_QUEUE_LENGTH     KQP_AO_QUEUE_LEN
-#define AO_QUEUE_MARGIN 4U /* left after a request: a tick, a sleep, a job's answer, and one */
+/* Left after a request: a tick, a sleep, a job's answer, AO_Power's reading and its answer, and one. */
+#define AO_QUEUE_MARGIN 6U
 #define AO_POOL_MARGIN   8U      /* blocks a request leaves the system */
 #define AO_STACK_BYTES   KQP_AO_STACK_BYTES
 #define WORKER_STACK_BYTES    8192U   /* kode-sdk gives its PSRAM workers 8 KB */
@@ -309,6 +315,18 @@ kode_status_t robotics_ao_submit_work(robotics_ao_job_t fn, void *arg, uint16_t 
     return kode_worker_submit(&l_ao.worker, fn, arg, (enum_t)ROBOTICS_WORK_DONE_SIG, seq);
 }
 
+/** @brief kode-sdk's POWER_BOOST_WHY_* as the owner acts on it. */
+static robotics_ao_5v_why_t why_no_5v(uint8_t why)
+{
+    switch (why) {
+    case POWER_BOOST_WHY_CELL:  return ROBOTICS_AO_5V_CELL;
+    case POWER_BOOST_WHY_FAULT: return ROBOTICS_AO_5V_OVER;
+    case POWER_BOOST_WHY_TEMP:  return ROBOTICS_AO_5V_TEMP;
+    case POWER_BOOST_WHY_PIN:   return ROBOTICS_AO_5V_FAILED;
+    default:                    return ROBOTICS_AO_5V_LATER;   /* USB, unread, off, or no word */
+    }
+}
+
 /**
  * @brief The initial transition: the system's signals for an owner, then run.
  * @param me  The AO.
@@ -319,6 +337,9 @@ static QState Robotics_initial(Robotics * const me, void const * const par)
 {
     (void)par;
     QActive_subscribe(&me->super, EXP_POWER_SIG);
+    QActive_subscribe(&me->super, POWER_EVT_SIG);
+    QActive_subscribe(&me->super, POWER_CTRL_SIG);
+    QActive_subscribe(&me->super, POWER_BOOST_CUT_SIG);
     QActive_subscribe(&me->super, HOME_SIG);
 #if CONFIG_KODE_LOWPOWER
     QActive_subscribe(&me->super, LOWPOWER_ROUND_SIG);
@@ -373,6 +394,24 @@ static QState Robotics_running(Robotics * const me, QEvt const * const e)
         status = Q_HANDLED();
         break;
     }
+    case POWER_EVT_SIG: {
+        PowerEvt const * const p = (PowerEvt const *)e;
+        robotics_aos_on_battery(p->vbus, p->boost);
+        status = Q_HANDLED();
+        break;
+    }
+    case POWER_CTRL_SIG: {
+        PowerCtrlEvt const * const p = (PowerCtrlEvt const *)e;
+        if (p->op == (uint8_t)POWER_CTRL_BOOST) {
+            robotics_aos_on_boost((kode_status_t)p->rc, why_no_5v(p->why), p->value != 0);
+        }
+        status = Q_HANDLED();
+        break;
+    }
+    case POWER_BOOST_CUT_SIG:
+        robotics_aos_on_boost_cut(why_no_5v(((PowerBoostCutEvt const *)e)->why));
+        status = Q_HANDLED();
+        break;
 #if CONFIG_KODE_LOWPOWER
     case LOWPOWER_ROUND_SIG: {
         /* Rested on the round's target, not on the decision: ASLEEP or OFF. */

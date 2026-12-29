@@ -256,6 +256,217 @@ TEST_CASE("unplugged, it is said gone and its motors dropped; back, found again"
     TEST_ASSERT_EQUAL_FLOAT(0.0f, fake_volts(0U));
 }
 
+/* ---- The header's 5 V ---------------------------------------------------------------- */
+
+static void drive_a(int32_t percent)
+{
+    TEST_ASSERT_EQUAL(KODE_OK, ask((robotics_aos_request_t){
+                                   .kind = ROBOTICS_REQUEST_MOTOR_DRIVE, .a = 0U, .i = percent }));
+}
+
+/** @brief A module on J3 and the battery's 5 V on, asked by the owner. */
+static void on_battery(void)
+{
+    own_reset();
+    plug(J3_ROBOTICS_UP);
+    robotics_aos_on_battery(false, false);
+    run(TICK_MS);
+    TEST_ASSERT_EQUAL_UINT(1U, g_fake.boost_on_calls);
+    robotics_aos_on_boost(KODE_OK, ROBOTICS_AO_5V_LATER, true);
+}
+
+TEST_CASE("on battery the owner asks for the 5 V, once a reading, and not without a module", "[owner][5v]")
+{
+    own_reset();
+    robotics_aos_on_battery(false, false);
+    run(100U);
+    TEST_ASSERT_EQUAL_UINT(0U, g_fake.boost_on_calls);
+    plug(J3_ROBOTICS_UP);
+    run(500U);
+    TEST_ASSERT_EQUAL_UINT(1U, g_fake.boost_on_calls);
+    robotics_aos_on_boost(KODE_OK, ROBOTICS_AO_5V_LATER, true);
+    robotics_aos_on_battery(false, true);
+    run(500U);
+    TEST_ASSERT_EQUAL_UINT(1U, g_fake.boost_on_calls);
+    TEST_ASSERT_EQUAL_UINT(0U, g_fake.boost_off_calls);
+}
+
+TEST_CASE("with USB in nothing is asked; the cable pulled with a motor turning, the 5 V come back "
+          "and it starts from still", "[owner][5v]")
+{
+    own_reset();
+    robotics_aos_on_battery(true, false);
+    plug(J3_ROBOTICS_UP);
+    drive_a(80);
+    run(1000U);
+    TEST_ASSERT_EQUAL(80, now().motor[0]);
+    TEST_ASSERT_EQUAL_UINT(0U, g_fake.boost_on_calls);
+
+    robotics_aos_on_battery(false, false);
+    run(TICK_MS);
+    TEST_ASSERT_EQUAL_UINT(1U, g_fake.boost_on_calls);
+    robotics_aos_on_boost(KODE_OK, ROBOTICS_AO_5V_LATER, true);
+    run(TICK_MS);
+    TEST_ASSERT_LESS_THAN(20, now().motor[0]);   /* along its ramp again */
+    run(1000U);
+    TEST_ASSERT_EQUAL(80, now().motor[0]);       /* to what the app had asked */
+    TEST_ASSERT_FALSE(now().fault);
+}
+
+TEST_CASE("a stepper running when the 5 V come back starts again from its slowest", "[owner][5v]")
+{
+    own_reset();
+    robotics_aos_on_battery(true, false);
+    plug(J3_ROBOTICS_UP);
+    TEST_ASSERT_EQUAL(KODE_OK, ask(step_cfg(false, 0U)));
+    TEST_ASSERT_EQUAL(KODE_OK, ask((robotics_aos_request_t){
+                                   .kind = ROBOTICS_REQUEST_STEPPER_RUN, .i = 1000 }));
+    run(1500U);
+    TEST_ASSERT_EQUAL(1000, now().step_speed);
+    robotics_aos_on_battery(false, false);
+    run(TICK_MS);
+    robotics_aos_on_boost(KODE_OK, ROBOTICS_AO_5V_LATER, true);
+    run(TICK_MS);
+    TEST_ASSERT_LESS_THAN(200, now().step_speed);
+    run(1500U);
+    TEST_ASSERT_EQUAL(1000, now().step_speed);
+}
+
+TEST_CASE("the module gone, or the end, switches off the 5 V the owner switched on", "[owner][5v]")
+{
+    on_battery();
+    unplug_quiet();
+    TEST_ASSERT_EQUAL_UINT(1U, g_fake.boost_off_calls);
+    robotics_aos_on_boost(KODE_OK, ROBOTICS_AO_5V_LATER, false);
+    plug(J3_ROBOTICS_UP);
+    robotics_aos_on_battery(false, false);
+    run(TICK_MS);
+    TEST_ASSERT_EQUAL_UINT(2U, g_fake.boost_on_calls);   /* back, asked again */
+    robotics_aos_on_boost(KODE_OK, ROBOTICS_AO_5V_LATER, true);
+
+    TEST_ASSERT_EQUAL(KODE_OK, ask((robotics_aos_request_t){ .kind = ROBOTICS_REQUEST_END }));
+    TEST_ASSERT_EQUAL_UINT(2U, g_fake.boost_off_calls);
+    robotics_aos_on_battery(false, false);
+    run(100U);
+    TEST_ASSERT_EQUAL_UINT(2U, g_fake.boost_on_calls);   /* ended: not asked */
+}
+
+TEST_CASE("5 V the app had switched on are left on", "[owner][5v]")
+{
+    own_reset();
+    robotics_aos_on_battery(false, true);
+    plug(J3_ROBOTICS_UP);
+    run(100U);
+    TEST_ASSERT_EQUAL_UINT(0U, g_fake.boost_on_calls);
+    unplug_quiet();
+    TEST_ASSERT_EQUAL(KODE_OK, ask((robotics_aos_request_t){ .kind = ROBOTICS_REQUEST_END }));
+    TEST_ASSERT_EQUAL_UINT(0U, g_fake.boost_off_calls);
+}
+
+TEST_CASE("AO_Power's queue full: on and off are asked again, at the next tick; an off not taken, "
+          "at the next reading", "[owner][5v]")
+{
+    own_reset();
+    plug(J3_ROBOTICS_UP);
+    robotics_aos_on_battery(false, false);
+    g_fake.boost_rc = KODE_NO_RESOURCES;
+    run(100U);
+    TEST_ASSERT_EQUAL_UINT(0U, g_fake.boost_on_calls);
+    g_fake.boost_rc = KODE_OK;
+    run(TICK_MS);
+    TEST_ASSERT_EQUAL_UINT(1U, g_fake.boost_on_calls);
+    robotics_aos_on_boost(KODE_OK, ROBOTICS_AO_5V_LATER, true);
+
+    g_fake.boost_rc = KODE_NO_RESOURCES;
+    TEST_ASSERT_EQUAL(KODE_OK, ask((robotics_aos_request_t){ .kind = ROBOTICS_REQUEST_END }));
+    TEST_ASSERT_EQUAL_UINT(0U, g_fake.boost_off_calls);
+    g_fake.boost_rc = KODE_OK;
+    run(100U);   /* ended, and still sent */
+    TEST_ASSERT_EQUAL_UINT(1U, g_fake.boost_off_calls);
+    robotics_aos_on_boost(KODE_NO_RESOURCES, ROBOTICS_AO_5V_LATER, false);
+    robotics_aos_on_battery(false, true);
+    run(100U);
+    TEST_ASSERT_EQUAL_UINT(2U, g_fake.boost_off_calls);
+    robotics_aos_on_battery(false, false);
+    run(100U);
+    TEST_ASSERT_EQUAL_UINT(2U, g_fake.boost_off_calls);
+}
+
+TEST_CASE("an overload cut latches, is not asked again by itself, and the app's clear tries again",
+          "[owner][5v]")
+{
+    on_battery();
+    drive_a(80);
+    run(1000U);
+    robotics_aos_on_boost_cut(ROBOTICS_AO_5V_OVER);
+    TEST_ASSERT_TRUE(now().fault);
+    TEST_ASSERT_EQUAL(ROBOTICS_PLAN_FAULT_SUPPLY, now().fault_kind);
+    TEST_ASSERT_EQUAL_UINT(1U, told(ROBOTICS_AOS_EVENT_FAULT, ROBOTICS_PLAN_FAULT_SUPPLY));
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, fake_volts(0U));
+    for (unsigned i = 0U; i < 5U; i++) {
+        robotics_aos_on_battery(false, false);
+        run(2000U);
+    }
+    TEST_ASSERT_EQUAL_UINT(1U, g_fake.boost_on_calls);
+    TEST_ASSERT_EQUAL(KODE_DENIED, ask((robotics_aos_request_t){
+                                       .kind = ROBOTICS_REQUEST_MOTOR_DRIVE, .a = 0U, .i = 50 }));
+
+    TEST_ASSERT_EQUAL(KODE_OK,
+                      ask((robotics_aos_request_t){ .kind = ROBOTICS_REQUEST_FAULT_CLEAR }));
+    robotics_aos_on_battery(false, false);
+    run(TICK_MS);
+    TEST_ASSERT_EQUAL_UINT(2U, g_fake.boost_on_calls);
+    drive_a(50);
+}
+
+TEST_CASE("a cell too low latches and USB clears it; USB arriving meanwhile is no fault", "[owner][5v]")
+{
+    own_reset();
+    plug(J3_ROBOTICS_UP);
+    robotics_aos_on_battery(false, false);
+    run(TICK_MS);
+    robotics_aos_on_boost(KODE_DENIED, ROBOTICS_AO_5V_CELL, false);
+    TEST_ASSERT_EQUAL(ROBOTICS_PLAN_FAULT_SUPPLY, now().fault_kind);
+    robotics_aos_on_battery(true, false);
+    TEST_ASSERT_FALSE(now().fault);
+    drive_a(50);
+
+    robotics_aos_on_battery(false, false);
+    run(TICK_MS);
+    robotics_aos_on_boost(KODE_DENIED, ROBOTICS_AO_5V_LATER, false);   /* the cable is back */
+    TEST_ASSERT_FALSE(now().fault);
+    robotics_aos_on_boost(KODE_DENIED, ROBOTICS_AO_5V_CELL, false);    /* somebody else's answer */
+    TEST_ASSERT_FALSE(now().fault);
+}
+
+TEST_CASE("USB does not clear a short", "[owner][5v]")
+{
+    own_reset();
+    plug(J3_ROBOTICS_UP);
+    s_owner.faulted    = true;
+    s_owner.fault_kind = ROBOTICS_PLAN_FAULT_SHORT;
+    robotics_aos_on_battery(true, false);
+    run(TICK_MS);
+    TEST_ASSERT_TRUE(now().fault);
+}
+
+TEST_CASE("the board's sleep takes the 5 V off, and awake they are asked again", "[owner][5v]")
+{
+    on_battery();
+    robotics_aos_on_rest();
+    TEST_ASSERT_EQUAL_UINT(1U, g_fake.boost_off_calls);
+    robotics_aos_on_boost(KODE_OK, ROBOTICS_AO_5V_LATER, false);
+    robotics_aos_on_battery(false, false);
+    run(100U);
+    TEST_ASSERT_EQUAL_UINT(1U, g_fake.boost_on_calls);
+    robotics_aos_on_awake();
+    robotics_aos_on_battery(false, false);
+    run(100U);
+    TEST_ASSERT_EQUAL_UINT(2U, g_fake.boost_on_calls);
+    robotics_aos_on_boost_cut(ROBOTICS_AO_5V_LATER);   /* the board switches off: no fault */
+    TEST_ASSERT_FALSE(now().fault);
+}
+
 /* ---- Open loop, faults, the watchdog ------------------------------------------------- */
 
 TEST_CASE("a duty goes out along the ramp, and the bridge sleeps after", "[owner]")

@@ -42,6 +42,14 @@ static struct {
     unsigned      powers;
     bool          power_on;
     kode_status_t power_rc;
+    unsigned      batteries;
+    bool          usb;
+    bool          boost;
+    unsigned      boosts;
+    kode_status_t boost_rc;
+    robotics_ao_5v_why_t boost_why;
+    bool          boosting;
+    unsigned      cuts;
     unsigned      homes;
     unsigned      dones;
     uint16_t      done_seq;
@@ -80,6 +88,27 @@ void robotics_aos_on_power(bool on, kode_status_t rc)
     g_on.powers++;
     g_on.power_on = on;
     g_on.power_rc = rc;
+}
+
+void robotics_aos_on_battery(bool usb, bool boost)
+{
+    g_on.batteries++;
+    g_on.usb   = usb;
+    g_on.boost = boost;
+}
+
+void robotics_aos_on_boost(kode_status_t rc, robotics_ao_5v_why_t why, bool boosting)
+{
+    g_on.boosts++;
+    g_on.boost_rc  = rc;
+    g_on.boost_why = why;
+    g_on.boosting  = boosting;
+}
+
+void robotics_aos_on_boost_cut(robotics_ao_5v_why_t why)
+{
+    g_on.cuts++;
+    g_on.boost_why = why;
 }
 
 void robotics_aos_on_home(void)
@@ -448,6 +477,63 @@ TEST_CASE("EXP_POWER_SIG, published, reaches the owner with the switch and how i
     TEST_ASSERT_EQUAL_UINT(1U, settle());
     TEST_ASSERT_FALSE(g_on.power_on);
     TEST_ASSERT_EQUAL(KODE_IO_ERROR, g_on.power_rc);
+}
+
+/* Fails if the owner stops subscribing to AO_Power's signals: on battery the
+ * motors would have no 5 V, or run on after the board took them away. */
+TEST_CASE("a reading, a boost's answer and a boost cut, published, reach the owner", "[ao]")
+{
+    static PowerEvt         reading = { .super = QEVT_INITIALIZER(POWER_EVT_SIG) };
+    static PowerCtrlEvt     answer  = { .super = QEVT_INITIALIZER(POWER_CTRL_SIG) };
+    static PowerBoostCutEvt cut     = { .super = QEVT_INITIALIZER(POWER_BOOST_CUT_SIG) };
+
+    reading.vbus = true;
+    QACTIVE_PUBLISH(&reading.super, (void *)0);
+    TEST_ASSERT_EQUAL_UINT(1U, settle());
+    TEST_ASSERT_EQUAL_UINT(1U, g_on.batteries);
+    TEST_ASSERT_TRUE(g_on.usb);
+    TEST_ASSERT_FALSE(g_on.boost);
+
+    answer.op    = (uint8_t)POWER_CTRL_BOOST;
+    answer.rc    = (uint8_t)KODE_OK;
+    answer.value = 1;
+    QACTIVE_PUBLISH(&answer.super, (void *)0);
+    TEST_ASSERT_EQUAL_UINT(1U, settle());
+    TEST_ASSERT_TRUE(g_on.boosting);
+    TEST_ASSERT_EQUAL(KODE_OK, g_on.boost_rc);
+
+    static const struct {
+        uint8_t              why;
+        robotics_ao_5v_why_t is;
+    } WHY[] = {
+        { POWER_BOOST_WHY_NONE, ROBOTICS_AO_5V_LATER },
+        { POWER_BOOST_WHY_CABLE, ROBOTICS_AO_5V_LATER },
+        { POWER_BOOST_WHY_UNREAD, ROBOTICS_AO_5V_LATER },
+        { POWER_BOOST_WHY_CELL, ROBOTICS_AO_5V_CELL },
+        { POWER_BOOST_WHY_TEMP, ROBOTICS_AO_5V_TEMP },
+        { POWER_BOOST_WHY_FAULT, ROBOTICS_AO_5V_OVER },
+        { POWER_BOOST_WHY_PIN, ROBOTICS_AO_5V_FAILED },
+        { POWER_BOOST_WHY_OFF, ROBOTICS_AO_5V_LATER },
+    };
+    answer.rc    = (uint8_t)KODE_DENIED;
+    answer.value = 0;
+    for (size_t i = 0U; i < (sizeof(WHY) / sizeof(WHY[0])); i++) {
+        answer.why = WHY[i].why;
+        QACTIVE_PUBLISH(&answer.super, (void *)0);
+        (void)settle();
+        TEST_ASSERT_EQUAL(WHY[i].is, g_on.boost_why);
+    }
+    unsigned const boosts = g_on.boosts;
+    answer.op = (uint8_t)POWER_CTRL_CHARGE;   /* not the boost's */
+    QACTIVE_PUBLISH(&answer.super, (void *)0);
+    (void)settle();
+    TEST_ASSERT_EQUAL_UINT(boosts, g_on.boosts);
+
+    cut.why = POWER_BOOST_WHY_FAULT;
+    QACTIVE_PUBLISH(&cut.super, (void *)0);
+    TEST_ASSERT_EQUAL_UINT(1U, settle());
+    TEST_ASSERT_EQUAL_UINT(1U, g_on.cuts);
+    TEST_ASSERT_EQUAL(ROBOTICS_AO_5V_OVER, g_on.boost_why);
 }
 
 /* Fails if the owner stops subscribing to HOME_SIG: a held bottom button
